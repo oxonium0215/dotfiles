@@ -1,20 +1,4 @@
 - insert:
-    - id: rea-mcp
-      name: "@deepseek-ai/dsh-mcp-client"
-      config:
-        serverName: rea
-        transport: stdio
-        command: cmd.exe
-        args:
-          - /d
-          - /c
-          - npx
-          - -y
-          - rea-agents@6.5.0
-          - mcp
-        env:
-          GHIDRA_INSTALL_DIR: C:\tools\ghidra_12.1.4_PUBLIC
-          JAVA_HOME: C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot
     - id: unity-mcp
       name: "@deepseek-ai/dsh-mcp-client"
       config:
@@ -37,3 +21,8 @@
           - mcp
           - --socket
           - "\\\\.\\pipe\\cua-driver"
+# rea (REA agents: Ghidra/Web逆解析) は 207ツール≒21万トークン/リクエストの
+# 固定費になり、通常の開発作業ではほぼ未使用のため全体から外した。
+# 使うときだけ、この行を消して上の insert ブロックを復元する（バックアップあり）。
+- id: rea-mcp
+  disabled: true
