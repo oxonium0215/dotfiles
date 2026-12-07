@@ -52,4 +52,5 @@
 - **未知の大ファイル探索 → `quick_outline` / `read_slices`**: `>800` 行や複数ファイルは先に `quick_outline` でシンボル行範囲を把握し、小範囲（計 `<=150` 行）は `read_slices`、大きい範囲は組み込み `read_file` で並列取得する。
 - **複数編集・検証付き編集 → `apply_edits`**: 2 箇所以上・複数ファイルの変更や編集＋即 `verify` に使う（`>=3` ファイルは `bestEffort: true`、一意ブロックは行番号省略可）。**調査専用タスクでは絶対に使わない**。
 - **並列コマンド実行（2件以上）→ `run_checks`**: 独立したビルド／チェック／テストを並列実行する（既定 `outputMode: "compact"`、共有 `150`s 予算）。
+- **単発の冗長なシェル出力削減（`rtk`）**: `cargo test`・`npm test`・`pytest`・長大な `git diff`/`log` 等の単発コマンドは、可能なら `rtk <cmd>`（例: `rtk cargo test`, `rtk git diff`）で出力を圧縮する（Command Code の `PreToolUse` は入力書換え非対応のため明示呼び出し。不可・不備時は `rtk bypass <cmd>` または通常コマンドを使う）。
 - Antigravity（`agy` / `antigravity-plus`）環境ではプラグイン版 `agy-fast_fast` の `rules/AGENTS.md`（`toolSummary` 必須等）も併せて従う。

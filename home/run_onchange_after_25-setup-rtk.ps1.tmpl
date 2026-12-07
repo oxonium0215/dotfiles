@@ -1,0 +1,58 @@
+# Setup rtk (Rust Token Killer) and agent hooks on Windows
+# rtk version pin: v1.3.0
+
+$ErrorActionPreference = "Continue"
+
+$rtkCmd = Get-Command rtk -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+if (-not $rtkCmd) {
+    $linkPath = "$env:LOCALAPPDATA\Microsoft\WinGet\Links\rtk.exe"
+    if (Test-Path $linkPath) {
+        $rtkCmd = $linkPath
+    }
+}
+if (-not $rtkCmd -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Host "==> Installing rtk via winget..."
+    winget install --id rtk-ai.rtk --exact --accept-source-agreements --accept-package-agreements | Out-Null
+    $linkPath = "$env:LOCALAPPDATA\Microsoft\WinGet\Links\rtk.exe"
+    if (Test-Path $linkPath) { $rtkCmd = $linkPath }
+}
+
+if (-not $rtkCmd) {
+    Write-Host "[rtk/chezmoi] rtk binary not found; skipping hook setup."
+    return
+}
+
+# Claude Code & OpenCode hooks
+$claudeSettings = "$HOME\.claude\settings.json"
+$opencodePlugin = "$HOME\.config\opencode\plugins\rtk.ts"
+$needsClaudeOrOpenCode = (-not (Test-Path $opencodePlugin)) -or
+    (-not (Test-Path $claudeSettings)) -or
+    (-not ((Get-Content $claudeSettings -Raw -ErrorAction SilentlyContinue) -match 'rtk hook claude'))
+if ($needsClaudeOrOpenCode) {
+    & $rtkCmd init -g --opencode --auto-patch | Out-Null
+}
+
+# Antigravity plugin
+$agyPluginDir = "$HOME\.gemini\config\plugins\rtk"
+if (-not (Test-Path "$agyPluginDir\plugin.json")) {
+    & $rtkCmd init -g --agent antigravity --auto-patch | Out-Null
+}
+if (Get-Command agy -ErrorAction SilentlyContinue) {
+    $cfgPath = "$HOME\.gemini\config\config.json"
+    $alreadyEnabled = $false
+    if (Test-Path $cfgPath) {
+        try {
+            $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
+            if ($cfg.plugins.rtk.enabled -eq $true) { $alreadyEnabled = $true }
+        } catch {}
+    }
+    if (-not $alreadyEnabled) {
+        agy plugin enable rtk | Out-Null
+    }
+}
+
+# Codex hooks
+$codexHooks = "$HOME\.codex\hooks.json"
+if (-not (Test-Path $codexHooks) -or -not ((Get-Content $codexHooks -Raw -ErrorAction SilentlyContinue) -match 'rtk hook codex')) {
+    & $rtkCmd init -g --codex | Out-Null
+}

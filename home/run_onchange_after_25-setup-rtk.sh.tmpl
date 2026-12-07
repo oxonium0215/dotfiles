@@ -1,0 +1,60 @@
+#!/bin/bash
+# Setup rtk (Rust Token Killer) and agent hooks on Linux/WSL/macOS
+# rtk version pin: v1.3.0
+
+set -euo pipefail
+
+{{ if ne .chezmoi.os "windows" -}}
+export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+
+if ! command -v rtk &>/dev/null; then
+    ARCH="$(uname -m)"
+    TARGET=""
+    case "$(uname -s):$ARCH" in
+        Linux:x86_64)  TARGET="rtk-x86_64-unknown-linux-musl.tar.gz" ;;
+        Linux:aarch64) TARGET="rtk-aarch64-unknown-linux-musl.tar.gz" ;;
+        Darwin:arm64)  TARGET="rtk-aarch64-apple-darwin.tar.gz" ;;
+        Darwin:x86_64) TARGET="rtk-x86_64-apple-darwin.tar.gz" ;;
+    esac
+    if [[ -n "$TARGET" ]] && command -v curl &>/dev/null; then
+        echo "==> Installing rtk ($TARGET)..."
+        mkdir -p "$HOME/.local/bin"
+        TMPD="$(mktemp -d)"
+        trap 'rm -rf "$TMPD"' EXIT
+        curl -fsSL "https://github.com/rtk-ai/rtk/releases/download/v1.3.0/$TARGET" -o "$TMPD/rtk.tar.gz"
+        tar -xzf "$TMPD/rtk.tar.gz" -C "$TMPD"
+        install -m 755 "$TMPD/rtk" "$HOME/.local/bin/rtk"
+    fi
+fi
+
+if ! command -v rtk &>/dev/null; then
+    echo "[rtk/chezmoi] rtk binary not found; skipping hook setup."
+    exit 0
+fi
+
+# Claude Code (+ OpenCode if supported version)
+if [[ -d "$HOME/.claude" ]]; then
+    if ! grep -q 'rtk hook claude' "$HOME/.claude/settings.json" 2>/dev/null; then
+        rtk init -g --opencode --auto-patch >/dev/null 2>&1 || rtk init -g --auto-patch >/dev/null 2>&1 || true
+    fi
+fi
+
+# Codex CLI
+if [[ -d "$HOME/.codex" ]]; then
+    if ! grep -q 'rtk hook codex' "$HOME/.codex/hooks.json" 2>/dev/null; then
+        rtk init -g --codex >/dev/null 2>&1 || true
+    fi
+fi
+
+# Antigravity plugin
+if [[ -d "$HOME/.gemini/config" ]]; then
+    if [[ ! -f "$HOME/.gemini/config/plugins/rtk/plugin.json" ]]; then
+        rtk init -g --agent antigravity --auto-patch >/dev/null 2>&1 || true
+    fi
+    if command -v agy &>/dev/null; then
+        if ! grep -q '"rtk"' "$HOME/.gemini/config/config.json" 2>/dev/null; then
+            agy plugin enable rtk >/dev/null 2>&1 || true
+        fi
+    fi
+fi
+{{- end }}
