@@ -3,12 +3,21 @@
 {{- if eq .chezmoi.os "windows" -}}
 {{-   $mcpPath = "C:\\Users\\yugo\\.gemini\\config\\plugins\\agy-fast\\dist\\mcp-server.mjs" -}}
 {{- end -}}
-{{- $managed := dict
-  "agy-fast" (dict
-    "transport" "stdio"
-    "enabled" true
-    "command" "node"
-    "args" (list $mcpPath)
-  )
--}}
-{{- includeTemplate "gemini-mcp-merge" (dict "stdin" .chezmoi.stdin "managed" $managed) -}}
+{{- $d := dict -}}
+{{- if .chezmoi.stdin | trim -}}
+{{-   $d = .chezmoi.stdin | fromJson -}}
+{{- end -}}
+{{- $servers := dig "mcpServers" dict $d -}}
+{{- if hasKey $servers "rea" -}}
+{{-   $rea := index $servers "rea" -}}
+{{-   $_ := set $rea "enabled" false -}}
+{{-   $_ := set $servers "rea" $rea -}}
+{{- end -}}
+{{- $_ := set $servers "agy-fast" (dict
+  "transport" "stdio"
+  "enabled" true
+  "command" "node"
+  "args" (list $mcpPath)
+) -}}
+{{- $_ := set $d "mcpServers" $servers -}}
+{{ $d | toPrettyJson "  " }}
