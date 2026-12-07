@@ -47,6 +47,7 @@
 
 `agy-fast` MCP ツール（`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks`）が利用可能な環境では、往復回数とコンテキスト膨張を抑えるため以下を優先する（未接続・失敗時は通常の組み込みツールへ即フォールバックする）。
 
+- **Command Code（`cmd`）環境での有効化（必須）**: `cmd` では `mcp__agy-fast__*` が初期状態で `Additional tools`（遅延ロード）に入っているため、組み込み `grep` / `read_file` / `edit_file` を連続呼び出しする前に、まず `search_tools` を 1 回呼んで `query: "select:mcp__agy-fast__batch_search,mcp__agy-fast__quick_outline,mcp__agy-fast__read_slices,mcp__agy-fast__apply_edits,mcp__agy-fast__run_checks"` で一括ロードしてから使う（調査専用タスクでは `apply_edits` を除いてロードし、以後はロード済み `mcp__agy-fast__*` 名で直接呼ぶ）。
 - **検索・ReadOnly Git（2件以上）→ `batch_search`**: 同一ターンの text/regex/glob/fuzzy/read-only `git` クエリを 1 回（最大20件）にまとめる（`pattern` 必須、`glob` 全列挙は `"*"`、`cwd` 明示）。
 - **未知の大ファイル探索 → `quick_outline` / `read_slices`**: `>800` 行や複数ファイルは先に `quick_outline` でシンボル行範囲を把握し、小範囲（計 `<=150` 行）は `read_slices`、大きい範囲は組み込み `read_file` で並列取得する。
 - **複数編集・検証付き編集 → `apply_edits`**: 2 箇所以上・複数ファイルの変更や編集＋即 `verify` に使う（`>=3` ファイルは `bestEffort: true`、一意ブロックは行番号省略可）。**調査専用タスクでは絶対に使わない**。
