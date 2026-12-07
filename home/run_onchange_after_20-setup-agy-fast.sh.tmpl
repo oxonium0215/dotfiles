@@ -1,0 +1,40 @@
+#!/bin/bash
+# Setup agy-fast plugin and command-code --max-turns patch on Linux/WSL/macOS
+# mcp.json.tmpl hash: {{ include "dot_bb/mcp.json.tmpl" | sha256sum }}
+
+set -euo pipefail
+
+{{ if ne .chezmoi.os "windows" -}}
+export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH"
+
+PLUGIN_DIR="$HOME/.gemini/config/plugins/agy-fast"
+if [[ ! -d "$PLUGIN_DIR" ]] && command -v git &>/dev/null; then
+    echo "==> Installing agy-fast plugin..."
+    git clone --depth 1 https://github.com/INK-Q/agy-fast.git "$PLUGIN_DIR"
+fi
+
+if [[ -f "$PLUGIN_DIR/scripts/install.mjs" ]] && command -v node &>/dev/null; then
+    if ! grep -q '"agy-fast"' "$HOME/.gemini/config/config.json" 2>/dev/null; then
+        node "$PLUGIN_DIR/scripts/install.mjs" install || true
+    fi
+fi
+
+# Ensure bb-plugin-command-code passes --max-turns (default 300) if installed
+if command -v node &>/dev/null && [[ -d "$HOME/.local/share/mise/installs/node" ]]; then
+    while IFS= read -r -d '' f; do
+        if ! grep -q -- '--max-turns' "$f"; then
+            node -e '
+const fs = require("fs");
+const p = process.argv[1];
+let t = fs.readFileSync(p, "utf8");
+const target = "const args = [\"-p\", \"--output-format\", \"json\", \"--skip-onboarding\", \"--no-auto-update\"];";
+if (t.includes(target)) {
+  const rep = target + "\n  const maxTurns = (process.env.COMMAND_CODE_MAX_TURNS ?? \"300\").trim();\n  if (/^\\d+$/.test(maxTurns) && Number(maxTurns) >= 1) {\n    args.push(\"--max-turns\", maxTurns);\n  }";
+  fs.writeFileSync(p, t.replace(target, rep), "utf8");
+  console.log("[agy-fast/chezmoi] Patched --max-turns in", p);
+}
+' "$f"
+        fi
+    done < <(find "$HOME/.local/share/mise/installs/node" -path "*/bb-plugin-command-code/src/cmd-session.mjs" -print0 2>/dev/null || true)
+fi
+{{- end }}

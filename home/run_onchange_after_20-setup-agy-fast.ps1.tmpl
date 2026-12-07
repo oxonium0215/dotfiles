@@ -1,0 +1,66 @@
+{{- if eq .chezmoi.os "windows" -}}
+# Setup agy-fast plugin, command-code --max-turns patch, and BB mcp-hub sync on Windows
+# mcp.json.tmpl hash: {{ include "dot_bb/mcp.json.tmpl" | sha256sum }}
+
+$ErrorActionPreference = "Continue"
+
+$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+if (-not $nodeCmd) {
+    $shims = "$HOME\.local\share\mise\shims"
+    if (Test-Path "$shims\node.exe") {
+        $env:PATH = "$shims;$env:PATH"
+        $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+    }
+}
+
+$pluginDir = "$HOME\.gemini\config\plugins\agy-fast"
+if (-not (Test-Path $pluginDir) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    Write-Host "==> Installing agy-fast plugin..."
+    git clone --depth 1 https://github.com/INK-Q/agy-fast.git $pluginDir
+}
+if ((Test-Path "$pluginDir\scripts\install.mjs") -and $nodeCmd) {
+    $cfgPath = "$HOME\.gemini\config\config.json"
+    $alreadyEnabled = $false
+    if (Test-Path $cfgPath) {
+        try {
+            $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
+            if ($cfg.plugins.'agy-fast'.enabled -eq $true) { $alreadyEnabled = $true }
+        } catch {}
+    }
+    if (-not $alreadyEnabled) {
+        & node "$pluginDir\scripts\install.mjs" install
+    }
+}
+
+# Ensure bb-plugin-command-code passes --max-turns (default 300) to avoid premature 100-turn caps
+$cmdSessionCandidates = Get-ChildItem "$HOME\.local\share\mise\installs\node" -Filter "cmd-session.mjs" -Recurse -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -match 'bb-plugin-command-code[\\/]src[\\/]cmd-session\.mjs$' }
+foreach ($f in $cmdSessionCandidates) {
+    $txt = Get-Content $f.FullName -Raw -Encoding UTF8
+    if ($txt -notmatch '--max-turns') {
+        $target = 'const args = ["-p", "--output-format", "json", "--skip-onboarding", "--no-auto-update"];'
+        if ($txt.Contains($target)) {
+            $replacement = @'
+const args = ["-p", "--output-format", "json", "--skip-onboarding", "--no-auto-update"];
+  const maxTurns = (process.env.COMMAND_CODE_MAX_TURNS ?? "300").trim();
+  if (/^\d+$/.test(maxTurns) && Number(maxTurns) >= 1) {
+    args.push("--max-turns", maxTurns);
+  }
+'@
+            $updated = $txt.Replace($target, $replacement.TrimEnd())
+            [System.IO.File]::WriteAllText($f.FullName, $updated, [System.Text.UTF8Encoding]::new($false))
+            Write-Host "[agy-fast/chezmoi] Patched --max-turns in $($f.FullName)"
+        }
+    }
+}
+
+# Sync BB mcp-hub if bb CLI is reachable
+$bbCli = Get-Command bb -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+if (-not $bbCli) {
+    $fallbackBb = "$env:LOCALAPPDATA\Programs\bb\resources\app.asar.unpacked\node_modules\bb-app\host-daemon\dist\bb.cmd"
+    if (Test-Path $fallbackBb) { $bbCli = $fallbackBb }
+}
+if ($bbCli -and (Test-Path "$HOME\.bb\mcp.json")) {
+    & $bbCli mcp-hub apply 2>$null | Out-Null
+}
+{{- end }}

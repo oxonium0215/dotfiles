@@ -50,6 +50,14 @@ AppData/**
 !.config/mise/**
 !.config/nvim
 !.config/nvim/**
+!.config/opencode
+!.config/opencode/opencode.json
+!.bb
+!.bb/AGENTS.md
+!.bb/mcp.json
+!.commandcode
+!.commandcode/mcp.json
+!.claude.json
 !Documents
 !Documents/PowerShell
 !Documents/PowerShell/**

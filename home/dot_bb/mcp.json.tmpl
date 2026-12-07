@@ -1,0 +1,44 @@
+{
+  "servers": {
+{{- if eq .chezmoi.os "windows" }}
+    "rea": {
+      "command": "cmd.exe",
+      "args": [
+        "/d",
+        "/c",
+        "npx",
+        "-y",
+        "rea-agents@6.5.0",
+        "mcp"
+      ],
+      "env": {
+        "GHIDRA_INSTALL_DIR": "C:\\tools\\ghidra_12.1.4_PUBLIC",
+        "JAVA_HOME": "C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.12.101-hotspot"
+      }
+    },
+    "unityMCP": {
+      "command": "C:\\Users\\yugo\\AppData\\Local\\hermes\\bin\\uvx.exe",
+      "args": [
+        "--from",
+        "mcpforunityserver==10.3.0",
+        "mcp-for-unity",
+        "--transport",
+        "stdio"
+      ]
+    },
+    "agy-fast": {
+      "command": "node",
+      "args": [
+        "C:\\Users\\yugo\\.gemini\\config\\plugins\\agy-fast\\dist\\mcp-server.mjs"
+      ]
+    }
+{{- else }}
+    "agy-fast": {
+      "command": "node",
+      "args": [
+        "{{ .chezmoi.homeDir }}/.gemini/config/plugins/agy-fast/dist/mcp-server.mjs"
+      ]
+    }
+{{- end }}
+  }
+}

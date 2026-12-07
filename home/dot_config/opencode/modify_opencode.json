@@ -1,0 +1,18 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- $d := dict "$schema" "https://opencode.ai/config.json" -}}
+{{- if .chezmoi.stdin | trim -}}
+{{-   $d = .chezmoi.stdin | fromJson -}}
+{{- end -}}
+{{- $mcpPath := printf "%s/.gemini/config/plugins/agy-fast/dist/mcp-server.mjs" .chezmoi.homeDir -}}
+{{- if eq .chezmoi.os "windows" -}}
+{{-   $mcpPath = "C:\\Users\\yugo\\.gemini\\config\\plugins\\agy-fast\\dist\\mcp-server.mjs" -}}
+{{- end -}}
+{{- $mcp := dig "mcp" dict $d -}}
+{{- $_ := set $mcp "agy-fast" (dict
+  "type" "local"
+  "command" (list "node" $mcpPath)
+  "enabled" true
+  "timeout" 60000
+) -}}
+{{- $_ := set $d "mcp" $mcp -}}
+{{ $d | toPrettyJson "  " }}

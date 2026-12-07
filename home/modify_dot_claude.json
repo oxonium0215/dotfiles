@@ -1,0 +1,14 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- $mcpPath := printf "%s/.gemini/config/plugins/agy-fast/dist/mcp-server.mjs" .chezmoi.homeDir -}}
+{{- if eq .chezmoi.os "windows" -}}
+{{-   $mcpPath = "C:\\Users\\yugo\\.gemini\\config\\plugins\\agy-fast\\dist\\mcp-server.mjs" -}}
+{{- end -}}
+{{- $managed := dict
+  "agy-fast" (dict
+    "type" "stdio"
+    "command" "node"
+    "args" (list $mcpPath)
+    "env" (dict)
+  )
+-}}
+{{- includeTemplate "gemini-mcp-merge" (dict "stdin" .chezmoi.stdin "managed" $managed) -}}
