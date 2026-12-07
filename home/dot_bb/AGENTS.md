@@ -14,8 +14,8 @@
   - **実作業（調査・設計案の下書き・実装・修正・テスト実行など）は原則すべて subagent に委託し、親スレッド自身は直接コード編集や大規模探索を行わない**（単純な質問への即答やレビュー時の差分・ログ確認のみ親で行う）。
 - **subagent への委託方針**:
   - **Web 検索・外部ドキュメント調査**: 内蔵 subagent（Web 検索が利用可能なもの）に任せ、DeepSeek 子スレッドには振らない。
-  - **コード調査・設計案の下書き**: まとまった調査や設計案作成は積極的に DeepSeek V4.1 の BB 子スレッドへ委譲する（素早い小規模検索は内蔵 subagent でも可）。※子スレッド（`commandcode-go` / フォールバックの `command-code`）では、調査・設計段階のプロンプトに **「調査・提案のみ。ファイルの編集・作成・状態を変えるコマンド実行は禁止」** と必ず明記する。
-  - **実装・修正・テスト実行**: コード実装、バグ修正、リファクタリング、テスト作成・実行、設定変更は、1ファイル・数行であっても原則すべて DeepSeek V4.1 の BB 子スレッド（`commandcode-go` / `deepseek/deepseek-v4.1-flash`。利用不可時は `command-code` にフォールバック）に委譲する（独立タスクは並列起動）。
+  - **コード調査・設計案の下書き**: まとまった調査や設計案作成は積極的に DeepSeek V4.1 の BB 子スレッドへ委譲する（素早い小規模検索は内蔵 subagent でも可）。※子スレッド（`commandcode-api` / フォールバックの `command-code`）では、調査・設計段階のプロンプトに **「調査・提案のみ。ファイルの編集・作成・状態を変えるコマンド実行は禁止」** と必ず明記する。
+  - **実装・修正・テスト実行**: コード実装、バグ修正、リファクタリング、テスト作成・実行、設定変更は、1ファイル・数行であっても原則すべて DeepSeek V4.1 の BB 子スレッド（`commandcode-api` / `deepseek/deepseek-v4.1-flash`。利用不可時は `command-code` にフォールバック）に委譲する（独立タスクは並列起動）。
   - 例外は「ユーザーが親スレッドでの直接対応を明示的に指示した場合」および「BB 子スレッドの起動がエラー等で利用できない場合」のみとする。
 - **Neon による必須チェック（完了前ゲート）**:
   - subagent の完了報告をそのまま鵜呑みにせず、親スレッド（Neon）が必ず以下を検証する。
@@ -24,8 +24,8 @@
     3. ビルド・型チェック・テスト等の検証コマンドが実際に実行され、全件パスしているか。完了・コミット前には報告の要約だけでなく、親自身で最終テスト／ビルドを実行するか `bb thread log` で子スレッドの実際のコマンド・終了コード・生出力を確認する。
   - 不備があれば親が自分で修正せず、具体的な修正点を示して DeepSeek V4.1 子スレッドへ差し戻す。
 - **BB 子スレッドの呼び出し方法**:
-  - Windows (PowerShell) 例: `bb thread spawn --parent-self --project $env:BB_PROJECT_ID --provider commandcode-go --model deepseek/deepseek-v4.1-flash --reasoning-level max --title "<簡潔なタイトル>" --prompt-file <path>`
-  - WSL (bash) 例: `bb thread spawn --parent-self --project "$BB_PROJECT_ID" --provider commandcode-go --model deepseek/deepseek-v4.1-flash --reasoning-level max --title "<簡潔なタイトル>" --prompt-file <path>`
+  - Windows (PowerShell) 例: `bb thread spawn --parent-self --project $env:BB_PROJECT_ID --provider commandcode-api --model deepseek/deepseek-v4.1-flash --reasoning-level max --title "<簡潔なタイトル>" --prompt-file <path>`
+  - WSL (bash) 例: `bb thread spawn --parent-self --project "$BB_PROJECT_ID" --provider commandcode-api --model deepseek/deepseek-v4.1-flash --reasoning-level max --title "<簡潔なタイトル>" --prompt-file <path>`
   - `--reasoning-level max` を明示指定する（省略すると `medium` 等になり、`deepseek/deepseek-v4.1-flash` の最高推論にならないため）。
   - 環境変数が取れない場合は `bb status --json` で `projectId` / `environmentId` を確認して明示指定する。
   - 親と同じ作業ツリー上で動かす単一タスクは `--environment $env:BB_ENVIRONMENT_ID`（bash なら `"$BB_ENVIRONMENT_ID"`）を指定する。**同じ `--environment` に新しい子スレッドを立てる際は、前の子スレッドの完了または `bb thread stop` を確認してから起動し、同一ツリー上で並走させない**（並列作業や隔離が必要な場合は `--new-environment worktree` を使う）。
@@ -45,7 +45,7 @@
 
 ## ツール高速化（agy-fast MCP 優先ルール）
 
-`commandcode-go` プロバイダ環境では軽量なインプロセス組み込みツール（`read_file`, マルチハンク `edit_file`, `grep`, `glob`, `bash`）を直接使い、`search_tools` や `agy-fast` MCP は不要とする。一方、`agy-fast` MCP ツール（`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks`）が利用可能な環境（Antigravity / Claude Code / OpenCode / フォールバックの `command-code` CLI 等）では、往復回数とコンテキスト膨張を抑えるため以下を優先する（未接続・失敗時は通常の組み込みツールへ即フォールバックする）。
+`commandcode-api` プロバイダ環境では軽量なインプロセス組み込みツール（`read_file`, マルチハンク `edit_file`, `grep`, `glob`, `bash`）を直接使い、`search_tools` や `agy-fast` MCP は不要とする。一方、`agy-fast` MCP ツール（`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks`）が利用可能な環境（Antigravity / Claude Code / OpenCode / フォールバックの `command-code` CLI 等）では、往復回数とコンテキスト膨張を抑えるため以下を優先する（未接続・失敗時は通常の組み込みツールへ即フォールバックする）。
 
 - **フォールバックの Command Code CLI（`command-code` / `cmd`）環境での有効化（必須）**: `cmd` では `mcp__agy-fast__*` が初期状態で `Additional tools`（遅延ロード）に入っているため、組み込み `grep` / `read_file` / `edit_file` を連続呼び出しする前に、まず `search_tools` を 1 回呼んで `query: "select:mcp__agy-fast__batch_search,mcp__agy-fast__quick_outline,mcp__agy-fast__read_slices,mcp__agy-fast__apply_edits,mcp__agy-fast__run_checks"` で一括ロードしてから使う（調査専用タスクでは `apply_edits` を除いてロードし、以後はロード済み `mcp__agy-fast__*` 名で直接呼ぶ）。
 - **検索・ReadOnly Git（2件以上）→ `batch_search`**: 同一ターンの text/regex/glob/fuzzy/read-only `git` クエリを 1 回（最大20件）にまとめる（`pattern` 必須、`glob` 全列挙は `"*"`、`cwd` 明示）。
