@@ -87,7 +87,18 @@ AppData/**
 !.dsh/profiles/desktop
 !.dsh/profiles/desktop/package.json
 !*.ps1
-{{- if lookPath "bw" }}
+# rclone config comes from Bitwarden; only manage it once bw is usable here. An existing
+# rclone.conf wins (the create_ template is a no-op), otherwise bw must be logged in.
+{{- $rcloneConf := joinPath .chezmoi.homeDir "AppData" "Roaming" "rclone" "rclone.conf" -}}
+{{- $rcloneReady := false -}}
+{{- if lookPath "bw" -}}
+{{-   if stat $rcloneConf -}}
+{{-     $rcloneReady = true -}}
+{{-   else if ne (output "bw" "status" | fromJson).status "unauthenticated" -}}
+{{-     $rcloneReady = true -}}
+{{-   end -}}
+{{- end -}}
+{{- if $rcloneReady }}
 !AppData/Roaming/rclone
 !AppData/Roaming/rclone/**
 {{- else }}
