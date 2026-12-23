@@ -78,6 +78,8 @@ AppData/**
 !.local/bin
 !.local/bin/bb-cow.cmd
 !.local/bin/bb-cow.ps1
+# xdg-ninja is fetched only on Linux/macOS; skip its symlink on Windows
+.local/bin/xdg-ninja
 !.dsh
 !.dsh/AGENTS.md
 !.dsh/cordis.patch.yml
