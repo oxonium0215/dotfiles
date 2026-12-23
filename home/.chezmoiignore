@@ -94,10 +94,10 @@ AppData/**
 AppData/Roaming/rclone
 AppData/Roaming/rclone/**
 {{- end }}
-# The Dev Drive is opt-in per machine; skip its scripts and setup hook elsewhere
+# The Dev Drive is opt-in per machine; skip its scripts elsewhere. The run hook needs no
+# entry here: its template renders to nothing when the flag is off.
 {{- if not (index . "install_devdrive" | default false) }}
 Documents/scripts/setup-devdrive.ps1
 Documents/scripts/mount-devdrive.ps1
-27-setup-devdrive.ps1
 {{- end }}
 {{- end }}
