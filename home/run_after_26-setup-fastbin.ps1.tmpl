@@ -1,0 +1,74 @@
+﻿# Keeps ~/.local/bin-fast populated with hardlinks to the current mise binaries
+# for hot CLI tools, and puts that directory first on the user PATH.
+#
+# Why: every mise shim invocation costs ~110 ms on this host (shim 129 ms vs
+# 19 ms for the real binary). Interactive shells get around it via
+# `mise activate`, but agents, editors and other GUI processes only inherit the
+# user PATH, which points at the shim directory.
+#
+# Hardlinks keep working after `mise upgrade` (old version files stay alive) and
+# this script refreshes them on the next `chezmoi apply`.
+$ErrorActionPreference = 'Stop'
+
+$fast = Join-Path $env:USERPROFILE '.local\bin-fast'
+$manifest = Join-Path $fast '.manifest.json'
+New-Item -ItemType Directory -Force -Path $fast | Out-Null
+
+$tools = @(
+    'rg', 'fd', 'bat', 'delta', 'ast-grep', 'biome', 'jq', 'hyperfine',
+    'eza', 'fzf', 'yq', 'ghq', 'roots', 'lazygit', 'tree-sitter', 'prek', 'sccache',
+    'git-twig'
+)
+
+$old = @{}
+if (Test-Path $manifest) {
+    try {
+        (Get-Content $manifest -Raw | ConvertFrom-Json).PSObject.Properties |
+            ForEach-Object { $old[$_.Name] = $_.Value }
+    }
+    catch { $old = @{} }
+}
+
+$new = [ordered]@{}
+$linked = 0
+$skipped = 0
+
+foreach ($tool in $tools) {
+    $src = $null
+    try { $src = (& mise which $tool 2>$null | Select-Object -First 1) } catch { $src = $null }
+    if (-not $src -or -not (Test-Path $src)) { continue }
+
+    $exe = Split-Path $src -Leaf
+    $dst = Join-Path $fast $exe
+    $new[$exe] = $src
+
+    if ((Test-Path $dst) -and $old[$exe] -eq $src) { $skipped++; continue }
+    if (Test-Path $dst) { Remove-Item $dst -Force }
+    try {
+        New-Item -ItemType HardLink -Path $dst -Target $src | Out-Null
+        $linked++
+    }
+    catch {
+        Copy-Item $src $dst -Force
+        $linked++
+    }
+}
+
+($new | ConvertTo-Json) | Set-Content -Path $manifest -Encoding utf8
+Write-Output "fastbin: $linked refreshed, $skipped unchanged, dir=$fast"
+
+# Put the directory first on the user PATH, preserving REG_EXPAND_SZ variables
+# such as %PNPM_HOME% (Environment.GetEnvironmentVariable would expand them).
+if ($new.Count -eq 0) {
+    Write-Output 'fastbin: no tools resolved, leaving PATH untouched'
+    return
+}
+$key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+$raw = $key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+$parts = @($raw -split ';' | Where-Object { $_ -ne '' -and $_ -ne $fast })
+$updated = (@($fast) + $parts) -join ';'
+if ($updated -ne $raw) {
+    $key.SetValue('Path', $updated, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+    Write-Output 'user PATH: bin-fast moved to the front'
+}
+$key.Close()

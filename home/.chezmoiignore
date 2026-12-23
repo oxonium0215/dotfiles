@@ -74,6 +74,10 @@ AppData/**
 !.gemini/config/mcp_config.json
 !.gemini/antigravity-ide
 !.gemini/antigravity-ide/mcp_config.json
+!.local
+!.local/bin
+!.local/bin/bb-cow.cmd
+!.local/bin/bb-cow.ps1
 !.dsh
 !.dsh/AGENTS.md
 !.dsh/cordis.patch.yml
@@ -81,4 +85,11 @@ AppData/**
 !.dsh/profiles/desktop
 !.dsh/profiles/desktop/package.json
 !*.ps1
+{{- if lookPath "bw" }}
+!AppData/Roaming/rclone
+!AppData/Roaming/rclone/**
+{{- else }}
+AppData/Roaming/rclone
+AppData/Roaming/rclone/**
+{{- end }}
 {{- end }}

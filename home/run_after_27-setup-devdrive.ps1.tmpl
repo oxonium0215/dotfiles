@@ -1,0 +1,48 @@
+{{- if eq .chezmoi.os "windows" -}}
+# Ensures the ReFS Dev Drive that hosts repositories and agent worktrees exists, and that
+# a logon task re-attaches its VHDX after every reboot.
+#
+# Does nothing once the volume and the task are in place. Elevates once (UAC) only on
+# first-time setup; the actual work is in Documents/scripts/setup-devdrive.ps1.
+$ErrorActionPreference = 'Continue'
+$vhd   = 'C:\DevDrive\devdrive.vhdx'
+$setup = Join-Path $HOME 'Documents\scripts\setup-devdrive.ps1'
+$taskName = 'DevDrive VHD mount'
+
+$configured = (Test-Path $vhd) -and (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)
+if ($configured) {
+    Write-Host '[setup-devdrive] already configured'
+}
+else {
+    if (-not (Test-Path $setup)) {
+        Write-Warning "[setup-devdrive] missing $setup"
+        return
+    }
+
+    Write-Host '[setup-devdrive] first-time setup, requesting elevation'
+    try {
+        $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ErrorAction Stop `
+            -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $setup)
+        Write-Host "[setup-devdrive] setup finished with exit code $($p.ExitCode)"
+    }
+    catch {
+        Write-Warning "[setup-devdrive] elevation declined or failed: $($_.Exception.Message)"
+        return
+    }
+}
+
+# Keep ghq's root on the Dev Drive once it is reachable, so `ghq get` and `cdg` stay
+# consistent with where repositories actually live. Skipped while the drive is absent.
+$ghqRoot = 'G:\ghq'
+if (Test-Path $ghqRoot) {
+    $current = [Environment]::GetEnvironmentVariable('GHQ_ROOT', 'User')
+    if ($current -ne $ghqRoot) {
+        [Environment]::SetEnvironmentVariable('GHQ_ROOT', $ghqRoot, 'User')
+        Write-Host "[setup-devdrive] Set user environment variable GHQ_ROOT to $ghqRoot"
+    }
+    $env:GHQ_ROOT = $ghqRoot
+}
+else {
+    Write-Warning "[setup-devdrive] $ghqRoot not reachable; leaving GHQ_ROOT untouched"
+}
+{{- end }}
