@@ -1,4 +1,4 @@
-{{- if eq .chezmoi.os "windows" -}}
+{{- if and (eq .chezmoi.os "windows") (index . "install_devdrive" | default false) -}}
 # Ensures the ReFS Dev Drive that hosts repositories and agent worktrees exists, and that
 # a logon task re-attaches its VHDX after every reboot.
 #

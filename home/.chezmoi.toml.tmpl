@@ -18,6 +18,7 @@
 {{- $install_atcoder_tools := promptBoolOnce . "install_atcoder_tools" "Install AtCoder tools (atcoder-tools etc.) [y/N]" false -}}
 {{- $install_textlint := promptBoolOnce . "install_textlint" "Install textlint with Japanese rule presets [Y/n]" true -}}
 {{- $install_textlint_extras := promptBoolOnce . "install_textlint_extras" "Install extra textlint presets (JTF, spacing, synonyms) [y/N]" false -}}
+{{- $install_devdrive := promptBoolOnce . "install_devdrive" "Set up a Dev Drive (ReFS VHDX on G:) on this machine [y/N]" false -}}
 
 {{- $hasCurl := lookPath "curl" -}}
 {{- $install_static_curl := false -}}
@@ -46,6 +47,7 @@
     install_static_curl = {{ $install_static_curl }}
     install_textlint = {{ $install_textlint }}
     install_textlint_extras = {{ $install_textlint_extras }}
+    install_devdrive = {{ $install_devdrive }}
 
 [edit]
 {{- if lookPath "nvim" }}
