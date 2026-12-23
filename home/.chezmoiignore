@@ -98,6 +98,6 @@ AppData/Roaming/rclone/**
 {{- if not (index . "install_devdrive" | default false) }}
 Documents/scripts/setup-devdrive.ps1
 Documents/scripts/mount-devdrive.ps1
-run_after_27-setup-devdrive.ps1
+27-setup-devdrive.ps1
 {{- end }}
 {{- end }}
