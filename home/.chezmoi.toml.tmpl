@@ -58,3 +58,6 @@
 {{- if and (ne .chezmoi.os "windows") (lookPath "delta") }}
     pager = "delta"
 {{- end }}
+
+[bitwarden]
+    unlock = "auto"

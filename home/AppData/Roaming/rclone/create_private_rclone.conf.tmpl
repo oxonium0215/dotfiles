@@ -1,0 +1,14 @@
+{{- $f := bitwardenFields "item" "dotfiles/rclone" -}}
+[gdrive]
+type = drive
+client_id = {{ $f.gdrive_client_id.value }}
+client_secret = {{ $f.gdrive_client_secret.value }}
+token = {{ $f.gdrive_token.value }}
+team_drive = 
+
+[gdrive-crypt]
+type = crypt
+remote = gdrive:encrypted
+password = {{ $f.crypt_password.value }}
+password2 = {{ $f.crypt_password2.value }}
+

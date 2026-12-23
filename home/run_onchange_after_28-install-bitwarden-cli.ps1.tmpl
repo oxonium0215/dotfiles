@@ -1,0 +1,56 @@
+{{- if eq .chezmoi.os "windows" -}}
+# Ensure Bitwarden CLI (bw) is installed on Windows
+# Required by chezmoi's bitwardenFields templates (e.g. rclone.conf).
+
+$ErrorActionPreference = "Continue"
+
+function Find-BwBinary {
+    $cmd = Get-Command bw -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+    if ($cmd) { return $cmd }
+
+    $candidates = @(
+        "$env:LOCALAPPDATA\Microsoft\WinGet\Links\bw.exe"
+    )
+    foreach ($p in $candidates) {
+        if (Test-Path $p) { return $p }
+    }
+
+    $pkgRoot = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages"
+    if (Test-Path $pkgRoot) {
+        $pkgDirs = Get-ChildItem -Path $pkgRoot -Directory -Filter "Bitwarden.CLI*" -ErrorAction SilentlyContinue
+        foreach ($dir in $pkgDirs) {
+            $exe = Get-ChildItem -Path $dir.FullName -Filter "bw.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+            if ($exe) { return $exe }
+        }
+    }
+
+    return $null
+}
+
+$bwCmd = Find-BwBinary
+if (-not $bwCmd) {
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        Write-Host "==> Installing Bitwarden CLI (bw) via winget..."
+        winget install --id Bitwarden.CLI --exact --accept-source-agreements --accept-package-agreements | Out-Null
+        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+        $env:PATH = (@($userPath, $machinePath, $env:PATH) | Where-Object { $_ }) -join ';'
+        $bwCmd = Find-BwBinary
+    } else {
+        Write-Warning "[bitwarden/chezmoi] winget not found; skipping Bitwarden CLI installation."
+        return
+    }
+}
+
+if (-not $bwCmd) {
+    Write-Warning "[bitwarden/chezmoi] bw binary not found after install; skipping."
+    return
+}
+
+$bwDir = [System.IO.Path]::GetDirectoryName($bwCmd)
+if ($bwDir -and (($env:PATH -split ';') -notcontains $bwDir)) {
+    $env:PATH = "$bwDir;$env:PATH"
+}
+
+Write-Host "==> Bitwarden CLI installed: $(& $bwCmd --version)"
+{{- end }}
