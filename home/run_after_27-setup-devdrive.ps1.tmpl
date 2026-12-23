@@ -2,15 +2,21 @@
 # Ensures the ReFS Dev Drive that hosts repositories and agent worktrees exists, and that
 # a logon task re-attaches its VHDX after every reboot.
 #
-# Does nothing once the volume and the task are in place. Elevates once (UAC) only on
-# first-time setup; the actual work is in Documents/scripts/setup-devdrive.ps1.
+# Does nothing once the volume and the task are in place and the task points at the
+# chezmoi-managed mount script. Elevates once (UAC) only when something needs fixing; the
+# actual work is in Documents/scripts/setup-devdrive.ps1, which is idempotent.
 $ErrorActionPreference = 'Continue'
 $vhd   = 'C:\DevDrive\devdrive.vhdx'
 $setup = Join-Path $HOME 'Documents\scripts\setup-devdrive.ps1'
+$mount = Join-Path $HOME 'Documents\scripts\mount-devdrive.ps1'
 $taskName = 'DevDrive VHD mount'
 
-$configured = (Test-Path $vhd) -and (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)
-if ($configured) {
+$task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+$taskArgs = if ($task) { ($task.Actions | ForEach-Object { $_.Arguments }) -join ' ' } else { '' }
+# The task may still run a stale copy from C:\DevDrive, so compare the -File target too.
+$taskCurrent = (Test-Path $vhd) -and $task -and ($taskArgs -match [regex]::Escape($mount))
+
+if ($taskCurrent) {
     Write-Host '[setup-devdrive] already configured'
 }
 else {
@@ -19,7 +25,13 @@ else {
         return
     }
 
-    Write-Host '[setup-devdrive] first-time setup, requesting elevation'
+    if (-not (Test-Path $vhd) -or -not $task) {
+        Write-Host '[setup-devdrive] first-time setup, requesting elevation'
+    }
+    else {
+        Write-Host "[setup-devdrive] logon task does not run $mount, re-registering with elevation"
+    }
+
     try {
         $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ErrorAction Stop `
             -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $setup)
