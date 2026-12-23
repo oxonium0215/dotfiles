@@ -1,0 +1,103 @@
+{{- if eq .chezmoi.os "windows" -}}
+# Ensure rclone + WinFsp are installed on Windows and the Google Drive mount is up.
+# Required by the Startup launcher Documents\scripts\mount-gdrive-crypt.ps1.
+# mount-gdrive-crypt.ps1 hash: {{ include "Documents/scripts/mount-gdrive-crypt.ps1" | sha256sum }}
+# mount-gdrive-crypt.vbs hash: {{ include "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/mount-gdrive-crypt.vbs" | sha256sum }}
+
+$ErrorActionPreference = "Continue"
+
+function Find-RcloneBinary {
+    $cmd = Get-Command rclone -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+    if ($cmd) { return $cmd }
+
+    $candidates = @(
+        "$env:LOCALAPPDATA\com.rclone.ui\bin\rclone.exe",
+        "$env:LOCALAPPDATA\Microsoft\WinGet\Links\rclone.exe"
+    )
+    foreach ($p in $candidates) {
+        if (Test-Path $p) { return $p }
+    }
+
+    $pkgRoot = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages"
+    if (Test-Path $pkgRoot) {
+        $pkgDirs = Get-ChildItem -Path $pkgRoot -Directory -Filter "Rclone.Rclone*" -ErrorAction SilentlyContinue
+        foreach ($dir in $pkgDirs) {
+            $exe = Get-ChildItem -Path $dir.FullName -Filter "rclone.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+            if ($exe) { return $exe }
+        }
+    }
+
+    return $null
+}
+
+function Test-WinFsp {
+    if (Test-Path 'C:\Program Files (x86)\WinFsp') { return $true }
+    if (Get-Service WinFsp.Launcher -ErrorAction SilentlyContinue) { return $true }
+    return $false
+}
+
+$mountScript = Join-Path $env:USERPROFILE 'Documents\scripts\mount-gdrive-crypt.ps1'
+$rcloneConf = Join-Path $env:APPDATA 'rclone\rclone.conf'
+
+# 1. rclone
+$rclone = Find-RcloneBinary
+if (-not $rclone) {
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        Write-Host "==> Installing rclone via winget..."
+        winget install --id Rclone.Rclone --exact --accept-source-agreements --accept-package-agreements | Out-Null
+        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+        $env:PATH = (@($userPath, $machinePath, $env:PATH) | Where-Object { $_ }) -join ';'
+        $rclone = Find-RcloneBinary
+    } else {
+        Write-Warning "[rclone/chezmoi] winget not found; skipping rclone installation."
+        return
+    }
+}
+
+if (-not $rclone) {
+    Write-Warning "[rclone/chezmoi] rclone binary not found after install; skipping mount."
+    return
+}
+
+$rcloneDir = [System.IO.Path]::GetDirectoryName($rclone)
+if ($rcloneDir -and (($env:PATH -split ';') -notcontains $rcloneDir)) {
+    $env:PATH = "$rcloneDir;$env:PATH"
+}
+Write-Host "==> rclone: $(& $rclone version | Select-Object -First 1)"
+
+# 2. WinFsp (machine scope, needs elevation)
+if (-not (Test-WinFsp)) {
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+        Write-Host "==> Installing WinFsp via winget (elevation required)..."
+        $winget = (Get-Command winget -ErrorAction SilentlyContinue).Source
+        $elevated = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+            "& '$winget' install --id WinFsp.WinFsp --exact --accept-source-agreements --accept-package-agreements"
+        )
+        if (-not $elevated -or $elevated.ExitCode -ne 0) {
+            Write-Warning "[rclone/chezmoi] WinFsp installation failed or was cancelled; skipping mount."
+            return
+        }
+    } else {
+        Write-Warning "[rclone/chezmoi] winget not found; skipping WinFsp installation."
+        return
+    }
+}
+
+if (-not (Test-WinFsp)) {
+    Write-Warning "[rclone/chezmoi] WinFsp still missing; skipping mount."
+    return
+}
+
+# 3. Mount now if everything is in place.
+if ((Test-Path $mountScript) -and (Test-Path $rcloneConf) -and -not (Test-Path 'X:\')) {
+    Write-Host "==> Mounting gdrive-crypt: as X:..."
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $mountScript
+}
+
+# 4. Summary
+Write-Host "==> rclone: $rclone"
+Write-Host ("==> WinFsp: " + (Test-WinFsp))
+Write-Host ("==> X: " + [bool](Test-Path 'X:\'))
+{{- end }}

@@ -69,6 +69,12 @@ AppData/**
 !AppData/Roaming/Code
 !AppData/Roaming/Code/User
 !AppData/Roaming/Code/User/**
+!AppData/Roaming/Microsoft
+!AppData/Roaming/Microsoft/Windows
+!AppData/Roaming/Microsoft/Windows/Start Menu
+!AppData/Roaming/Microsoft/Windows/Start Menu/Programs
+!AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup
+!AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/mount-gdrive-crypt.vbs
 !.gemini
 !.gemini/config
 !.gemini/config/mcp_config.json
