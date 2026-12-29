@@ -72,6 +72,14 @@
 3. **コールを束ねる / 長い処理は逃がす**。独立コマンドは 1 回の `bash` にまとめる（194 ms × 回数）。ビルド・テスト・dev サーバは `bb terminal run`（出力と終了コードを返す）か terminal-jobs プラグインに流す。冗長な出力は `rtk <cmd>`（`rtk git diff` / `rtk test` / `rtk log`）で圧縮する。
 4. **git は bb プラグイン経由**: `bb git status|files|diff` はシェルを起こさない。
 
+## 待ち合わせ（Start-Sleep でのポーリング禁止）
+
+- **`Start-Sleep` で相手の完了を待たない。** bb の bash は 30 秒で自動的にバックグラウンド化されるため、`Start-Sleep -Seconds 60〜280` と書いても宣言した秒数は効かず、ターン・ツール呼び出し・コンテキストだけを消費する（実測: ある親スレッドで sleep 987 回・コマンド実時間 7.4 時間・`Reached maxTurns limit (300)` に 2 回）。
+- **子スレッド待ち**: `bb thread wait <id> --status idle --timeout 1800s --json`。bb が背景タスクとして追跡し、終了時に通知が届く（起動時の指示どおり `do not poll it`。自分から `bb thread show` / `bb thread log` のループで見に行かない）。
+- **端末・長時間ジョブ待ち**: `bb terminal run` で起動し、`bb terminal wait <terminalId> --exit --timeout 2h`（特定出力待ちなら `--contains <text>` / `--regex <pattern>`）。`bb terminal output` のループ読みや `Start-Sleep` 挟みの再確認はしない。
+- **バックグラウンド bash の完了待ち**: 完了通知が来るのでポーリングしない。`[Still running after 30s — moved to the background]` と `Get-Content <log>` 案内が返っても、sleep ループで追わず作業を進めるか通知を待つ。
+- **`Start-Sleep` が許されるのは**: 失敗直後の短いリトライ backoff（数秒以内を数回）と、直前に起動したプロセス・ファイルの短い猶予のみ。
+
 ## 整形・構造置換・計測（2026-12 導入）
 
 - `ast-grep` 0.51.3 — 構造検索・一括置換。`sg` は deprecated なので `ast-grep` を使う。
