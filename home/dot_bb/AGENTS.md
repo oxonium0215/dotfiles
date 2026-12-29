@@ -1,4 +1,4 @@
-# User-global instructions
+# ユーザー共通インストラクション
 
 ## 作業スタイル
 
@@ -10,7 +10,7 @@
 ## 役割分担（統括・チェック＝親スレッド / 実作業すべて＝subagent）
 
 - **親スレッド＝ オーケストレーター兼最終レビュアー**:
-  - ホストのプロバイダ・モデルは固定ではない（`antigravity-plus` / `gemini-4-neon` に限らない）。
+  - ホストのプロバイダ・モデルは固定ではない。
   - ユーザーとの対話、要件の明確化、方針決定、subagent への指示出し、**成果物の厳密なチェック**、統合・最終報告に専念する。
   - **実作業（調査・設計案の下書き・実装・修正・テスト実行など）は原則すべて subagent に委託し、親スレッド自身は直接コード編集や大規模探索を行わない**（単純な質問への即答やレビュー時の差分・ログ確認のみ親で行う）。
   - 子スレッドも親と同じルールで動き、孫スレッドの作成は制限しない。
@@ -36,14 +36,14 @@
   - **1本に詰め込みすぎず小さく分割する**: 調査と実装を分け、1〜2 モジュール単位で依頼して `max_turn_requests` 上限に達しない粒度にする。
   - **同じ領域の連続タスク・差し戻しは `bb thread tell` で再利用する**: 同じファイル群・モジュールの連続修正や、調査から同一箇所の実装へ進む場合、レビュー後の差し戻し、および `max_turn_requests` 等で途中停止した場合は、毎回 `spawn` し直さず `bb thread tell <threadId> --message-file <path>`（短文なら `"<指示>"`、継続のみなら `nudge` も可）で同じ子スレッドに追加指示を出し、既読のコード文脈とキャッシュを再利用する（無関係な別領域へ移るときやコンテキストが過度に膨らんだ場合のみ新しく `spawn` する）。
 
-## UI / Design Rules
+## UI / デザインルール
 
-- Avoid unnecessary secondary labels and descriptions; let the layout and spacing do the explaining.
-- Do not wrap every section in bordered cards or nest cards inside cards. Group related elements with spacing first.
-- Do not use colored left/top border stripes on cards unless indicating a real warning or error status.
-- Reserve accent colors for interactive elements (buttons, links, active states). Keep badges and tags neutral unless conveying state.
-- Avoid default purple/indigo gradients, decorative glow effects, and emoji icons in navigation or headings.
-- Use monospace fonts only for code, IDs, and tabular numbers.
+- 不要な副次ラベルや説明は付けない。レイアウトと余白で伝える。
+- すべてのセクションを枠付きカードで囲わない。カードを入れ子にしない。関連する要素はまず余白でまとめる。
+- 実際の警告・エラー状態を示す場合を除き、カードの左端・上端に色付きの帯を付けない。
+- アクセントカラーは操作要素（ボタン、リンク、選択中状態）だけに使う。バッジやタグは状態を伝える場合を除きニュートラルに保つ。
+- 既定の紫・インディゴのグラデーション、装飾的なグロー効果、ナビゲーションや見出しの絵文字アイコンは避ける。
+- 等幅フォントはコード・ID・表形式の数値のみに使う。
 
 ## ツール高速化（agy-fast MCP 優先ルール）
 
@@ -72,13 +72,13 @@
 3. **コールを束ねる / 長い処理は逃がす**。独立コマンドは 1 回の `bash` にまとめる（194 ms × 回数）。ビルド・テスト・dev サーバは `bb terminal run`（出力と終了コードを返す）か terminal-jobs プラグインに流す。冗長な出力は `rtk <cmd>`（`rtk git diff` / `rtk test` / `rtk log`）で圧縮する。
 4. **git は bb プラグイン経由**: `bb git status|files|diff` はシェルを起こさない。
 
-## 待ち合わせ（Start-Sleep でのポーリング禁止）
+## 待ち合わせ（sleep によるポーリング禁止）
 
-- **`Start-Sleep` で相手の完了を待たない。** bb の bash は 30 秒で自動的にバックグラウンド化されるため、`Start-Sleep -Seconds 60〜280` と書いても宣言した秒数は効かず、ターン・ツール呼び出し・コンテキストだけを消費する（実測: ある親スレッドで sleep 987 回・コマンド実時間 7.4 時間・`Reached maxTurns limit (300)` に 2 回）。
-- **子スレッド待ち**: `bb thread wait <id> --status idle --timeout 1800s --json`。bb が背景タスクとして追跡し、終了時に通知が届く（起動時の指示どおり `do not poll it`。自分から `bb thread show` / `bb thread log` のループで見に行かない）。
-- **端末・長時間ジョブ待ち**: `bb terminal run` で起動し、`bb terminal wait <terminalId> --exit --timeout 2h`（特定出力待ちなら `--contains <text>` / `--regex <pattern>`）。`bb terminal output` のループ読みや `Start-Sleep` 挟みの再確認はしない。
+- **sleep で相手の完了を待たない。** `Start-Sleep`（PowerShell）・`sleep`（bash）・`timeout /t`（cmd）・`time.sleep`（Python）・`setTimeout` / `Atomics.wait` / `await new Promise(r => setTimeout(r, ...))`（Node/JS）など、実行を停止させる待機はすべて対象。bb の bash は 30 秒で自動的にバックグラウンド化されるため、`Start-Sleep -Seconds 60〜280` のように長く書いても宣言した秒数は効かず、ターン・ツール呼び出し・コンテキストだけを消費する（実測: ある親スレッドで sleep 987 回・コマンド実時間 7.4 時間・`Reached maxTurns limit (300)` に 2 回）。
+- **子スレッド待ち**: `bb thread wait <id> --status idle --timeout 1800s --json`。bb が背景タスクとして追跡し、終了時に通知が届く（完了通知が来るので、自分から `bb thread show` / `bb thread log` のループで見に行かない）。
+- **端末・長時間ジョブ待ち**: `bb terminal run` で起動し、`bb terminal wait <terminalId> --exit --timeout 2h`（特定出力待ちなら `--contains <text>` / `--regex <pattern>`）。`bb terminal output` のループ読みや sleep 挟みの再確認はしない。
 - **バックグラウンド bash の完了待ち**: 完了通知が来るのでポーリングしない。`[Still running after 30s — moved to the background]` と `Get-Content <log>` 案内が返っても、sleep ループで追わず作業を進めるか通知を待つ。
-- **`Start-Sleep` が許されるのは**: 失敗直後の短いリトライ backoff（数秒以内を数回）と、直前に起動したプロセス・ファイルの短い猶予のみ。
+- **sleep が許されるのは**: 失敗直後の短いリトライ backoff（数秒以内を数回）と、直前に起動したプロセス・ファイルの短い猶予のみ。
 
 ## 整形・構造置換・計測（2026-12 導入）
 
